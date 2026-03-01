@@ -1,0 +1,128 @@
+--[[
+    DM ARENA V18: CLEAN EDITION
+    CREDITS: darova18
+]]
+
+if not game:IsLoaded() then game.Loaded:Wait() end
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+getgenv().Config = {
+    Aim = { Enabled = false, FOV = 150, Smooth = 5, ShowFOV = true },
+    Visuals = { Enabled = false, Boxes = false, Arrows = false, TargetESP = false, Hitbox = false, HSize = 10 }
+}
+
+local CurrentTarget = nil
+
+local function CreateDrawing(type, props)
+    local obj = Drawing.new(type)
+    for i, v in pairs(props) do obj[i] = v end
+    return obj
+end
+
+local TargetCircle = CreateDrawing("Circle", {Thickness = 2, Color = Color3.new(1, 1, 0), Filled = false, Radius = 30, Visible = false})
+local FOVCircle = CreateDrawing("Circle", {Thickness = 1, Color = Color3.new(1, 1, 1), Filled = false, Visible = false})
+
+local PlayerVisuals = {}
+
+local function AddPlayerVisuals(p)
+    if p == LocalPlayer then return end
+    PlayerVisuals[p] = {
+        Box = CreateDrawing("Square", {Thickness = 1, Color = Color3.new(1, 0, 0), Visible = false}),
+        Arrow = CreateDrawing("Triangle", {Thickness = 1, Color = Color3.new(1, 0.5, 0), Filled = true, Visible = false})
+    }
+end
+
+for _, p in pairs(Players:GetPlayers()) do AddPlayerVisuals(p) end
+Players.PlayerAdded:Connect(AddPlayerVisuals)
+Players.PlayerRemoving:Connect(function(p) if PlayerVisuals[p] then for _, v in pairs(PlayerVisuals[p]) do v:Remove() end PlayerVisuals[p] = nil end end)
+
+local function GetClosest()
+    local target, dist = nil, getgenv().Config.Aim.FOV
+    local mousePos = UserInputService:GetMouseLocation()
+    for _, p in pairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer and p.Character and p.Character:FindFirstChild("Head") then
+            local pos, vis = Camera:WorldToViewportPoint(p.Character.Head.Position)
+            if vis then
+                local mag = (Vector2.new(pos.X, pos.Y) - mousePos).Magnitude
+                if mag < dist then dist = mag; target = p.Character end
+            end
+        end
+    end
+    return target
+end
+
+RunService.RenderStepped:Connect(function()
+    FOVCircle.Visible = getgenv().Config.Aim.Enabled and getgenv().Config.Aim.ShowFOV
+    FOVCircle.Radius = getgenv().Config.Aim.FOV
+    FOVCircle.Position = UserInputService:GetMouseLocation()
+    CurrentTarget = GetClosest()
+
+    if CurrentTarget and getgenv().Config.Visuals.TargetESP and getgenv().Config.Visuals.Enabled then
+        local pos, vis = Camera:WorldToViewportPoint(CurrentTarget.Head.Position)
+        if vis then TargetCircle.Visible = true; TargetCircle.Position = Vector2.new(pos.X, pos.Y) else TargetCircle.Visible = false end
+    else TargetCircle.Visible = false end
+
+    if getgenv().Config.Aim.Enabled and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) and CurrentTarget then
+        Camera.CFrame = Camera.CFrame:Lerp(CFrame.new(Camera.CFrame.Position, CurrentTarget.Head.Position), 1/getgenv().Config.Aim.Smooth)
+    end
+
+    for p, v in pairs(PlayerVisuals) do
+        local char = p.Character
+        if char and char:FindFirstChild("HumanoidRootPart") and getgenv().Config.Visuals.Enabled then
+            local root = char.HumanoidRootPart
+            local pos, onScreen = Camera:WorldToViewportPoint(root.Position)
+            if onScreen and getgenv().Config.Visuals.Boxes then
+                v.Box.Visible = true; v.Box.Size = Vector2.new(2500/pos.Z, 4000/pos.Z)
+                v.Box.Position = Vector2.new(pos.X - v.Box.Size.X/2, pos.Y - v.Box.Size.Y/2)
+            else v.Box.Visible = false end
+            if not onScreen and getgenv().Config.Visuals.Arrows then
+                local proj = Camera.CFrame:PointToObjectSpace(root.Position)
+                local angle = math.atan2(proj.Z, proj.X)
+                local dir = Vector2.new(math.cos(angle), math.sin(angle))
+                local center = Camera.ViewportSize / 2
+                v.Arrow.Visible = true; v.Arrow.PointA = center + (dir * 150)
+                v.Arrow.PointB = center + (dir * 130) + (Vector2.new(-dir.Y, dir.X) * 10)
+                v.Arrow.PointC = center + (dir * 130) + (Vector2.new(dir.Y, -dir.X) * 10)
+            else v.Arrow.Visible = false end
+            if getgenv().Config.Visuals.Hitbox and char:FindFirstChild("Head") then
+                char.Head.Size = Vector3.new(getgenv().Config.Visuals.HSize, getgenv().Config.Visuals.HSize, getgenv().Config.Visuals.HSize)
+                char.Head.CanCollide = false
+            end
+        else v.Box.Visible = false; v.Arrow.Visible = false end
+    end
+end)
+
+local Screen = Instance.new("ScreenGui", game:GetService("CoreGui"))
+local Main = Instance.new("Frame", Screen)
+Main.Size = UDim2.new(0, 240, 0, 380); Main.Position = UDim2.new(0.5, -120, 0.5, -190); Main.BackgroundColor3 = Color3.fromRGB(40, 40, 60); Main.Visible = false
+Instance.new("UICorner", Main).CornerRadius = UDim.new(0, 20)
+local Title = Instance.new("TextLabel", Main)
+Title.Size = UDim2.new(1, 0, 0, 50); Title.BackgroundColor3 = Color3.fromRGB(255, 100, 180); Title.Text = "darova18"; Title.TextColor3 = Color3.new(1, 1, 1); Title.Font = Enum.Font.FredokaOne; Title.TextSize = 24
+Instance.new("UICorner", Title).CornerRadius = UDim.new(0, 20)
+local Container = Instance.new("ScrollingFrame", Main)
+Container.Size = UDim2.new(1, -20, 1, -70); Container.Position = UDim2.new(0, 10, 0, 60); Container.BackgroundTransparency = 1; Container.ScrollBarThickness = 0
+local Layout = Instance.new("UIListLayout", Container); Layout.Padding = UDim.new(0, 10)
+
+local function AddBtn(name, cat, key)
+    local b = Instance.new("TextButton", Container)
+    b.Size = UDim2.new(1, 0, 0, 40); b.BackgroundColor3 = Color3.fromRGB(60, 60, 90); b.Text = name; b.TextColor3 = Color3.new(1, 1, 1); b.Font = Enum.Font.FredokaOne; b.TextSize = 16
+    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 12)
+    b.MouseButton1Click:Connect(function()
+        getgenv().Config[cat][key] = not getgenv().Config[cat][key]
+        b.BackgroundColor3 = getgenv().Config[cat][key] and Color3.fromRGB(120, 255, 120) or Color3.fromRGB(60, 60, 90)
+    end)
+end
+
+AddBtn("Aimbot", "Aim", "Enabled")
+AddBtn("Visuals", "Visuals", "Enabled")
+AddBtn("Boxes", "Visuals", "Boxes")
+AddBtn("Target", "Visuals", "TargetESP")
+AddBtn("Arrows", "Visuals", "Arrows")
+AddBtn("Hitbox", "Visuals", "Hitbox")
+
+UserInputService.InputBegan:Connect(function(i) if i.KeyCode == Enum.KeyCode.Insert then Main.Visible = not Main.Visible end end)
